@@ -39,12 +39,15 @@ class RStar2AgentHermesToolParser(ToolParser):
             try:
                 function_call = json.loads(match)
                 name, arguments = function_call["name"], function_call["arguments"]
-                function_calls.append(FunctionCall(name=name, arguments=json.dumps(arguments, ensure_ascii=False)))
+                function_calls.append(
+                    FunctionCall(name=name, arguments=json.dumps(arguments, ensure_ascii=False))
+                )
             except Exception as e:
                 logger.error(f"Failed to decode tool call: {e}")
                 ################################### rStar ###################################
                 # keep the error msg as tool response
                 from verl.tools.schemas import ToolResponse
+
                 function_calls.append(ToolResponse(text=f"Failed to decode tool call: {e}"))
                 #############################################################################
 

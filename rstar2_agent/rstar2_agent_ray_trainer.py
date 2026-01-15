@@ -38,7 +38,9 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
         do_down_sampling = self.config.augmentation.do_down_sampling
         down_sampling_config = self.config.augmentation.down_sampling_config
         world_size = self.actor_rollout_wg.world_size
-        metrics = {"down_sampling/before_sampling_trace_num": len(batch),}
+        metrics = {
+            "down_sampling/before_sampling_trace_num": len(batch),
+        }
 
         def check_batch_is_empty(batch: DataProto, down_sampling_stage: str):
             if batch is None or len(batch) == 0:
@@ -47,7 +49,9 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
             return False
 
         # reject rollout trace of the same prompt with equal rewards
-        do_reject_equal_reward = down_sampling_config.get("reject_equal_reward", False) and do_down_sampling
+        do_reject_equal_reward = (
+            down_sampling_config.get("reject_equal_reward", False) and do_down_sampling
+        )
         batch, _metrics = reject_equal_reward(batch, do_reject_equal_reward, world_size)
         metrics.update(_metrics)
         if check_batch_is_empty(batch, "reject_equal_reward"):
@@ -55,13 +59,19 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
 
         # weighted sampling
         config = {
-            "roc_error_ratio": down_sampling_config.get("roc_error_ratio", False) and do_down_sampling,
-            "roc_answer_format": down_sampling_config.get("roc_answer_format", False) and do_down_sampling,
+            "roc_error_ratio": down_sampling_config.get("roc_error_ratio", False)
+            and do_down_sampling,
+            "roc_answer_format": down_sampling_config.get("roc_answer_format", False)
+            and do_down_sampling,
             "min_zero_reward_trace_num": down_sampling_config.get("min_zero_reward_trace_num", -1),
-            "min_non_zero_reward_trace_num": down_sampling_config.get("min_non_zero_reward_trace_num", -1),
+            "min_non_zero_reward_trace_num": down_sampling_config.get(
+                "min_non_zero_reward_trace_num", -1
+            ),
             "down_sample_to_n": down_sampling_config.get("down_sample_to_n", -1),
         }
-        batch, _metrics = resample_of_correct(batch, self.tokenizer, config, do_down_sampling, world_size=world_size)
+        batch, _metrics = resample_of_correct(
+            batch, self.tokenizer, config, do_down_sampling, world_size=world_size
+        )
         metrics.update(_metrics)
         if check_batch_is_empty(batch, "fused_weighted_sampling"):
             return None, metrics
@@ -109,7 +119,9 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
             rollout_skip.wrap_generate_sequences()
 
         # add tqdm
-        progress_bar = tqdm(total=self.total_training_steps, initial=self.global_steps, desc="Training Progress")
+        progress_bar = tqdm(
+            total=self.total_training_steps, initial=self.global_steps, desc="Training Progress"
+        )
 
         # we start from step 1
         self.global_steps += 1
@@ -166,7 +178,9 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
 
                 # pass global_steps to trace
                 gen_batch.meta_info["global_steps"] = self.global_steps
-                gen_batch = gen_batch.repeat(repeat_times=self.config.actor_rollout_ref.rollout.n, interleave=True)
+                gen_batch = gen_batch.repeat(
+                    repeat_times=self.config.actor_rollout_ref.rollout.n, interleave=True
+                )
 
                 is_last_step = self.global_steps >= self.total_training_steps
 
@@ -176,21 +190,29 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
                         if not self.async_rollout_mode:
                             gen_batch_output = self.actor_rollout_wg.generate_sequences(gen_batch)
                         else:
-                            gen_batch_output = self.async_rollout_manager.generate_sequences(gen_batch)
+                            gen_batch_output = self.async_rollout_manager.generate_sequences(
+                                gen_batch
+                            )
                         timing_raw.update(gen_batch_output.meta_info["timing"])
                         gen_batch_output.meta_info.pop("timing", None)
 
                     if self.config.algorithm.adv_estimator == AdvantageEstimator.REMAX:
                         if self.reward_fn is None:
-                            raise ValueError("A reward_fn is required for REMAX advantage estimation.")
+                            raise ValueError(
+                                "A reward_fn is required for REMAX advantage estimation."
+                            )
 
                         with marked_timer("gen_max", timing_raw, color="purple"):
                             gen_baseline_batch = deepcopy(gen_batch)
                             gen_baseline_batch.meta_info["do_sample"] = False
                             if not self.async_rollout_mode:
-                                gen_baseline_output = self.actor_rollout_wg.generate_sequences(gen_baseline_batch)
+                                gen_baseline_output = self.actor_rollout_wg.generate_sequences(
+                                    gen_baseline_batch
+                                )
                             else:
-                                gen_baseline_output = self.async_rollout_manager.generate_sequences(gen_baseline_batch)
+                                gen_baseline_output = self.async_rollout_manager.generate_sequences(
+                                    gen_baseline_batch
+                                )
                             batch = batch.union(gen_baseline_output)
                             reward_baseline_tensor = self.reward_fn(batch)
                             reward_baseline_tensor = reward_baseline_tensor.sum(dim=-1)
@@ -202,14 +224,18 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
                             del gen_baseline_batch, gen_baseline_output
 
                     # repeat to align with repeated responses in rollout
-                    batch = batch.repeat(repeat_times=self.config.actor_rollout_ref.rollout.n, interleave=True)
+                    batch = batch.repeat(
+                        repeat_times=self.config.actor_rollout_ref.rollout.n, interleave=True
+                    )
                     batch = batch.union(gen_batch_output)
 
                     if "response_mask" not in batch.batch.keys():
                         batch.batch["response_mask"] = compute_response_mask(batch)
 
                     # compute global_valid tokens
-                    batch.meta_info["global_token_num"] = torch.sum(batch.batch["attention_mask"], dim=-1).tolist()
+                    batch.meta_info["global_token_num"] = torch.sum(
+                        batch.batch["attention_mask"], dim=-1
+                    ).tolist()
 
                     with marked_timer("reward", timing_raw, color="yellow"):
                         # compute reward model score
@@ -218,20 +244,28 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
                             batch = batch.union(reward_tensor)
 
                         if self.config.reward_model.launch_reward_fn_async:
-                            future_reward = compute_reward_async.remote(data=batch, reward_fn=self.reward_fn)
+                            future_reward = compute_reward_async.remote(
+                                data=batch, reward_fn=self.reward_fn
+                            )
                         else:
-                            reward_tensor, reward_extra_infos_dict = compute_reward(batch, self.reward_fn)
+                            reward_tensor, reward_extra_infos_dict = compute_reward(
+                                batch, self.reward_fn
+                            )
                             batch.batch["token_level_scores"] = reward_tensor
                             if reward_extra_infos_dict:
-                                batch.non_tensor_batch.update({k: np.array(v) for k, v in reward_extra_infos_dict.items()})
+                                batch.non_tensor_batch.update(
+                                    {k: np.array(v) for k, v in reward_extra_infos_dict.items()}
+                                )
                             reward_extra_infos_dict_keys = list(reward_extra_infos_dict.keys())
 
                     ################################### rStar ###################################
                     # Need to refactor the launch_reward_fn_async to support down sampling,
                     # only forbid combine launch_reward_fn_async and down sampling for now.
                     with marked_timer("down_sample", timing_raw, color="yellow"):
-                        assert not (self.config.reward_model.launch_reward_fn_async and self.config.augmentation.do_down_sampling), \
-                            "down sampling cannot combine with async reward function for now"
+                        assert not (
+                            self.config.reward_model.launch_reward_fn_async
+                            and self.config.augmentation.do_down_sampling
+                        ), "down sampling cannot combine with async reward function for now"
                         batch, down_sampling_metrics = self._down_sample_batch(batch)
                         metrics.update(down_sampling_metrics)
                         if batch is None:
@@ -256,7 +290,9 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
                         entropys = old_log_prob.batch["entropys"]
                         response_masks = batch.batch["response_mask"]
                         loss_agg_mode = self.config.actor_rollout_ref.actor.loss_agg_mode
-                        entropy_agg = agg_loss(loss_mat=entropys, loss_mask=response_masks, loss_agg_mode=loss_agg_mode)
+                        entropy_agg = agg_loss(
+                            loss_mat=entropys, loss_mask=response_masks, loss_agg_mode=loss_agg_mode
+                        )
                         old_log_prob_metrics = {"actor/entropy": entropy_agg.detach().item()}
                         metrics.update(old_log_prob_metrics)
                         old_log_prob.batch.pop("entropys")
@@ -292,15 +328,22 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
                             reward_tensor, reward_extra_infos_dict = ray.get(future_reward)
                             batch.batch["token_level_scores"] = reward_tensor
                             if reward_extra_infos_dict:
-                                batch.non_tensor_batch.update({k: np.array(v) for k, v in reward_extra_infos_dict.items()})
+                                batch.non_tensor_batch.update(
+                                    {k: np.array(v) for k, v in reward_extra_infos_dict.items()}
+                                )
                             reward_extra_infos_dict_keys = list(reward_extra_infos_dict.keys())
-                        reward_extra_infos_dict = {key: batch.non_tensor_batch[key].tolist() for key in reward_extra_infos_dict_keys}
+                        reward_extra_infos_dict = {
+                            key: batch.non_tensor_batch[key].tolist()
+                            for key in reward_extra_infos_dict_keys
+                        }
                         ################################################################################
 
                         # compute rewards. apply_kl_penalty if available
                         if self.config.algorithm.use_kl_in_reward:
                             batch, kl_metrics = apply_kl_penalty(
-                                batch, kl_ctrl=self.kl_ctrl_in_reward, kl_penalty=self.config.algorithm.kl_penalty
+                                batch,
+                                kl_ctrl=self.kl_ctrl_in_reward,
+                                kl_penalty=self.config.algorithm.kl_penalty,
                             )
                             metrics.update(kl_metrics)
                         else:
@@ -333,7 +376,9 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
                     if self.config.trainer.critic_warmup <= self.global_steps:
                         # update actor
                         with marked_timer("update_actor", timing_raw, color="red"):
-                            batch.meta_info["multi_turn"] = self.config.actor_rollout_ref.rollout.multi_turn.enable
+                            batch.meta_info["multi_turn"] = (
+                                self.config.actor_rollout_ref.rollout.multi_turn.enable
+                            )
                             actor_output = self.actor_rollout_wg.update_actor(batch)
                         actor_output_metrics = reduce_metrics(actor_output.meta_info["metrics"])
                         metrics.update(actor_output_metrics)
@@ -342,11 +387,17 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
                     rollout_data_dir = self.config.trainer.get("rollout_data_dir", None)
                     if rollout_data_dir:
                         with marked_timer("dump_rollout_generations", timing_raw, color="green"):
-                            inputs = self.tokenizer.batch_decode(batch.batch["prompts"], skip_special_tokens=True)
-                            outputs = self.tokenizer.batch_decode(batch.batch["responses"], skip_special_tokens=True)
+                            inputs = self.tokenizer.batch_decode(
+                                batch.batch["prompts"], skip_special_tokens=True
+                            )
+                            outputs = self.tokenizer.batch_decode(
+                                batch.batch["responses"], skip_special_tokens=True
+                            )
                             scores = batch.batch["token_level_scores"].sum(-1).cpu().tolist()
                             sample_gts = [
-                                item.non_tensor_batch.get("reward_model", {}).get("ground_truth", None)
+                                item.non_tensor_batch.get("reward_model", {}).get(
+                                    "ground_truth", None
+                                )
                                 for item in batch
                             ]
 
@@ -428,7 +479,9 @@ class RStar2AgentRayTrainer(RayPPOTrainer):
                 metrics.update(compute_timing_metrics(batch=batch, timing_raw=timing_raw))
                 # TODO: implement actual tflpo and theoretical tflpo
                 n_gpus = self.resource_pool_manager.get_n_gpus()
-                metrics.update(compute_throughout_metrics(batch=batch, timing_raw=timing_raw, n_gpus=n_gpus))
+                metrics.update(
+                    compute_throughout_metrics(batch=batch, timing_raw=timing_raw, n_gpus=n_gpus)
+                )
 
                 # this is experimental and may be changed/removed in the future in favor of a general-purpose one
                 if isinstance(self.train_dataloader.sampler, AbstractCurriculumSampler):

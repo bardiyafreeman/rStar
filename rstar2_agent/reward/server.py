@@ -33,7 +33,9 @@ print(f"<result>{result}</result>")
 class CodeJudgeRewardManager(AbstractRewardManager):
     """The reward manager."""
 
-    def __init__(self, tokenizer, num_examine, compute_score=None, reward_fn_key="data_source") -> None:
+    def __init__(
+        self, tokenizer, num_examine, compute_score=None, reward_fn_key="data_source"
+    ) -> None:
         """
         Initialize the CodeJudgeRewardManager instance.
 
@@ -60,14 +62,19 @@ class CodeJudgeRewardManager(AbstractRewardManager):
             for j in range(len(batch_data)):
                 data_item = batch_data[j]  # DataProtoItem
 
-                if "response_text" in data_item.non_tensor_batch and data_item.non_tensor_batch["response_text"] is not None:
+                if (
+                    "response_text" in data_item.non_tensor_batch
+                    and data_item.non_tensor_batch["response_text"] is not None
+                ):
                     response_str = data_item.non_tensor_batch["response_text"]
                 else:
                     response_ids = data_item.batch["responses"]
                     prompt_length = data_item.batch["prompts"].shape[-1]
                     valid_response_length = data_item.batch["attention_mask"][prompt_length:].sum()
                     valid_response_ids = response_ids[:valid_response_length]
-                    response_str = self.tokenizer.decode(valid_response_ids, skip_special_tokens=True)
+                    response_str = self.tokenizer.decode(
+                        valid_response_ids, skip_special_tokens=True
+                    )
 
                 ground_truth = data_item.non_tensor_batch["reward_model"]["ground_truth"]
                 tool_calls.append(self.create_tool_call(response_str, ground_truth))
@@ -91,22 +98,19 @@ class CodeJudgeRewardManager(AbstractRewardManager):
         a = base64.b64encode(solution_str.encode()).decode()
         b = base64.b64encode(ground_truth.encode()).decode()
         code = verify_math_prefix.format(a, b) + verify_math_suffix
-        return {
-            "name": "compute_score",
-            "arguments": {
-                "code": code
-            }
-        }
+        return {"name": "compute_score", "arguments": {"code": code}}
 
     def extract_tool_call_result(self, result: str):
         if result is None:
             return 0.0
-        match = re.search(r'<result>(.*?)</result>', result)
+        match = re.search(r"<result>(.*?)</result>", result)
         return float(match.group(1)) if match else 0.0
 
     def execute_tool_calls(self, tool_calls):
         async def run_tool_calls(tool_calls):
-            tool_connector = aiohttp.TCPConnector(limit=32, force_close=True, enable_cleanup_closed=True)
+            tool_connector = aiohttp.TCPConnector(
+                limit=32, force_close=True, enable_cleanup_closed=True
+            )
             tool_timeout = aiohttp.ClientTimeout(total=60)
             tool_session = aiohttp.ClientSession(connector=tool_connector, timeout=tool_timeout)
             responses = await run_tool_calls_on_server_async(

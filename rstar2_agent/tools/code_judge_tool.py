@@ -13,7 +13,11 @@ from verl.tools.base_tool import BaseTool
 from verl.tools.schemas import OpenAIFunctionToolSchema, ToolResponse
 
 from .request_processor import RequestProcessor
-from .code_judge_utils import run_tool_calls_on_server_async, generate_tool_call_code, generate_tool_call_input
+from .code_judge_utils import (
+    run_tool_calls_on_server_async,
+    generate_tool_call_code,
+    generate_tool_call_input,
+)
 
 
 class CodeJudgeTool(BaseTool):
@@ -32,8 +36,12 @@ class CodeJudgeTool(BaseTool):
         )
         request_processor_batch_size = self.config.get("request_processor_batch_size", 1)
         request_processor_concurrency = self.config.get("request_processor_concurrency", 1)
-        request_processor_batch_timeout_seconds = self.config.get("request_processor_batch_timeout_seconds", 30)
-        tool_connector = aiohttp.TCPConnector(limit=request_processor_concurrency, force_close=True, enable_cleanup_closed=True)
+        request_processor_batch_timeout_seconds = self.config.get(
+            "request_processor_batch_timeout_seconds", 30
+        )
+        tool_connector = aiohttp.TCPConnector(
+            limit=request_processor_concurrency, force_close=True, enable_cleanup_closed=True
+        )
         tool_timeout = aiohttp.ClientTimeout(total=60)
         tool_session = aiohttp.ClientSession(connector=tool_connector, timeout=tool_timeout)
         self.request_processor = RequestProcessor(
@@ -70,12 +78,14 @@ class SimJupyterTool(CodeJudgeTool):
                 try:
                     arguments = json.loads(history_tool_call.arguments)
                     assert len(arguments) == 1 and "code" in arguments
-                    history_tool_calls.append({
-                        "name": "jupyter_code",
-                        "arguments": {
-                            "code": arguments["code"],
+                    history_tool_calls.append(
+                        {
+                            "name": "jupyter_code",
+                            "arguments": {
+                                "code": arguments["code"],
+                            },
                         }
-                    })
+                    )
                 except Exception as e:
                     pass
 
@@ -87,14 +97,16 @@ class SimJupyterTool(CodeJudgeTool):
         return instance_id, ToolResponse()
 
     @rollout_trace_op
-    async def execute(self, instance_id: str, parameters: dict[str, Any], **kwargs) -> tuple[ToolResponse, float, dict]:
+    async def execute(
+        self, instance_id: str, parameters: dict[str, Any], **kwargs
+    ) -> tuple[ToolResponse, float, dict]:
         code = parameters.get("code", "")
         tool_call = {
             "name": "jupyter_code",
             "arguments": {
                 "code": code,
             },
-            "history_tool_calls": self._instance_dict[instance_id]["history_tool_calls"]
+            "history_tool_calls": self._instance_dict[instance_id]["history_tool_calls"],
         }
         result_text = await self.request_processor.send_request(tool_call)
         return ToolResponse(text=result_text), 0.0, {}
@@ -113,7 +125,9 @@ class PythonTool(CodeJudgeTool):
         return instance_id, ToolResponse()
 
     @rollout_trace_op
-    async def execute(self, instance_id: str, parameters: dict[str, Any], **kwargs) -> tuple[ToolResponse, float, dict]:
+    async def execute(
+        self, instance_id: str, parameters: dict[str, Any], **kwargs
+    ) -> tuple[ToolResponse, float, dict]:
         code = parameters.get("code", "")
         input = parameters.get("input", "")
         tool_call = {
