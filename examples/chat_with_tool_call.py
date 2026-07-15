@@ -71,10 +71,14 @@ if __name__ == "__main__":
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=True)
     parser = RStar2AgentHermesToolParser(tokenizer)
 
-    prompt = tokenizer.apply_chat_template(messages, tools=tools, tokenize=False, add_generation_prompt=True)
+    prompt = tokenizer.apply_chat_template(
+        messages, tools=tools, tokenize=False, add_generation_prompt=True
+    )
     print(prompt)
 
-    input_ids = tokenizer.apply_chat_template(messages, tools=tools, tokenize=True, add_generation_prompt=True)
+    input_ids = tokenizer.apply_chat_template(
+        messages, tools=tools, tokenize=True, add_generation_prompt=True
+    )
     prompt_len = len(input_ids)
 
     payload = {
@@ -83,7 +87,7 @@ if __name__ == "__main__":
         "temperature": 1.0,
         "max_tokens": budget,
         "skip_special_tokens": False,
-        "include_stop_str_in_output": True
+        "include_stop_str_in_output": True,
     }
 
     response = requests.post(url, json=payload).json()
@@ -103,10 +107,13 @@ if __name__ == "__main__":
                 filtered_tool_calls.append(tool_call)
 
         if filtered_tool_calls:
-            filtered_tool_calls = [{
-                "name": tool_call.name,
-                "arguments": json.loads(tool_call.arguments),
-            } for tool_call in filtered_tool_calls]
+            filtered_tool_calls = [
+                {
+                    "name": tool_call.name,
+                    "arguments": json.loads(tool_call.arguments),
+                }
+                for tool_call in filtered_tool_calls
+            ]
             filtered_tool_responses = asyncio.run(run_tool_calls(filtered_tool_calls))
             for i, tool_response in zip(pending_pos, filtered_tool_responses):
                 total_tool_responses[i] = tool_response
@@ -117,17 +124,23 @@ if __name__ == "__main__":
         assistant_msg = f"<reason>{response}"
         messages.append({"role": "assistant", "content": assistant_msg})
 
-        prefix_text = tokenizer.apply_chat_template(messages, tools=tools, tokenize=False, add_generation_prompt=False)
+        prefix_text = tokenizer.apply_chat_template(
+            messages, tools=tools, tokenize=False, add_generation_prompt=False
+        )
 
         # append tool responses to messages
         for tool_response in total_tool_responses:
             messages.append({"role": "tool", "content": tool_response})
 
-        entire_text = tokenizer.apply_chat_template(messages, tools=tools, tokenize=False, add_generation_prompt=True)
-        print(entire_text[len(prefix_text):])
+        entire_text = tokenizer.apply_chat_template(
+            messages, tools=tools, tokenize=False, add_generation_prompt=True
+        )
+        print(entire_text[len(prefix_text) :])
 
         # next turn generation
-        input_ids = tokenizer.apply_chat_template(messages, tools=tools, tokenize=True, add_generation_prompt=True)
+        input_ids = tokenizer.apply_chat_template(
+            messages, tools=tools, tokenize=True, add_generation_prompt=True
+        )
         if budget > (len(input_ids) - prompt_len):
             payload = {
                 "model": args.model,
@@ -135,13 +148,17 @@ if __name__ == "__main__":
                 "temperature": 1.0,
                 "max_tokens": budget - (len(input_ids) - prompt_len),
                 "skip_special_tokens": False,
-                "include_stop_str_in_output": True
+                "include_stop_str_in_output": True,
             }
 
             response = requests.post(url, json=payload).json()
             response: str = response["choices"][0]["text"]
             print(response)
-            _, tool_calls = asyncio.run(parser.extract_tool_calls(responses_ids=tokenizer.encode(response)))
+            _, tool_calls = asyncio.run(
+                parser.extract_tool_calls(responses_ids=tokenizer.encode(response))
+            )
         else:
-            print(f"[Generation end: reached the maximum generation token number {(len(input_ids) - prompt_len)}]")
+            print(
+                f"[Generation end: reached the maximum generation token number {(len(input_ids) - prompt_len)}]"
+            )
             break

@@ -23,7 +23,15 @@ class RequestProcessor:
     Manages batch submission concurrently using an injected batch submission function.
     Requests are buffered and processed by concurrent sender workers.
     """
-    def __init__(self, batch_size: int, batch_timeout_seconds: float, session: aiohttp.ClientSession, concurrency: int, batch_submit_func: BatchSubmitFunc):
+
+    def __init__(
+        self,
+        batch_size: int,
+        batch_timeout_seconds: float,
+        session: aiohttp.ClientSession,
+        concurrency: int,
+        batch_submit_func: BatchSubmitFunc,
+    ):
         """
         Initializes the Request Processor with concurrent sending and a generic submission function.
         Must be called within an event loop context.
@@ -38,18 +46,22 @@ class RequestProcessor:
                                Must match the BatchSubmitFunc signature.
         """
         if batch_size <= 0 or concurrency <= 0:
-             raise ValueError("batch_size and concurrency must be positive")
+            raise ValueError("batch_size and concurrency must be positive")
         if batch_timeout_seconds <= 0:
-             print("Warning: batch_timeout_seconds <= 0, batching will be strictly based on batch_size or queue availability.")
+            print(
+                "Warning: batch_timeout_seconds <= 0, batching will be strictly based on batch_size or queue availability."
+            )
 
         self._batch_size = batch_size
         self._batch_timeout_seconds = batch_timeout_seconds
         self._session = session
         self._concurrency = concurrency
-        self._batch_submit_func = batch_submit_func # Store the injected function
+        self._batch_submit_func = batch_submit_func  # Store the injected function
 
         self._submission_queue = asyncio.Queue()
-        self._pending_requests: Dict[str, Dict[str, Any]] = {} # {request_id: {"future": Future, "payload": payload}}
+        self._pending_requests: Dict[str, Dict[str, Any]] = (
+            {}
+        )  # {request_id: {"future": Future, "payload": payload}}
 
         self._semaphore = asyncio.Semaphore(concurrency)
 
@@ -57,10 +69,12 @@ class RequestProcessor:
         self._running = False
 
         # --- Statistics ---
-        self._reset_stats_internal() # Initialize stats
+        self._reset_stats_internal()  # Initialize stats
         # --- End Statistics ---
 
-        print(f"[{time.monotonic():.4f}] RequestProcessor initialized with concurrency={self._concurrency} (async thread).")
+        print(
+            f"[{time.monotonic():.4f}] RequestProcessor initialized with concurrency={self._concurrency} (async thread)."
+        )
 
     def _reset_stats_internal(self):
         """Helper to initialize or reset statistics."""
@@ -70,7 +84,7 @@ class RequestProcessor:
             "num_successful_batches": 0,
             "num_failed_batches": 0,
             "total_items_processed_in_batches": 0,
-            "actual_batch_sizes": [] # Stores the size of each batch
+            "actual_batch_sizes": [],  # Stores the size of each batch
         }
 
     async def send_request(self, request_payload: Any, timeout: float = None):
@@ -79,15 +93,12 @@ class RequestProcessor:
         This call is awaitable and provides the synchronous-like pattern.
         """
         if not self._running:
-             raise RuntimeError("RequestProcessor is not running. Call .start() first.")
+            raise RuntimeError("RequestProcessor is not running. Call .start() first.")
 
         request_id = str(uuid.uuid4())
 
         future = asyncio.get_running_loop().create_future()
-        self._pending_requests[request_id] = {
-            "future": future,
-            "payload": request_payload
-        }
+        self._pending_requests[request_id] = {"future": future, "payload": request_payload}
 
         await self._submission_queue.put(request_id)
 
@@ -96,13 +107,17 @@ class RequestProcessor:
             return result
         except asyncio.TimeoutError:
             if request_id in self._pending_requests:
-                 del self._pending_requests[request_id]
-            print(f"[{time.monotonic():.4f}] Request {request_id[:6]}... timed out waiting for result.")
+                del self._pending_requests[request_id]
+            print(
+                f"[{time.monotonic():.4f}] Request {request_id[:6]}... timed out waiting for result."
+            )
             raise
         except Exception as e:
             if request_id in self._pending_requests:
-                 del self._pending_requests[request_id]
-            print(f"[{time.monotonic():.4f}] Request {request_id[:6]}... encountered error while waiting: {e}")
+                del self._pending_requests[request_id]
+            print(
+                f"[{time.monotonic():.4f}] Request {request_id[:6]}... encountered error while waiting: {e}"
+            )
             raise
 
     async def send_requests(self, request_payloads: List[Any], timeout: float = None) -> List[Any]:
@@ -112,7 +127,7 @@ class RequestProcessor:
         Uses send_request internally and gathers futures.
         """
         if not self._running:
-             raise RuntimeError("RequestProcessor is not running. Call .start() first.")
+            raise RuntimeError("RequestProcessor is not running. Call .start() first.")
 
         if not request_payloads:
             return []
@@ -121,7 +136,7 @@ class RequestProcessor:
 
         tasks = []
         for payload in request_payloads:
-             tasks.append(asyncio.create_task(self.send_request(payload, timeout=timeout)))
+            tasks.append(asyncio.create_task(self.send_request(payload, timeout=timeout)))
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -137,8 +152,12 @@ class RequestProcessor:
             print(f"[{time.monotonic():.4f}] RequestProcessor is already running.")
             return
         self._running = True
-        self._sender_workers = [asyncio.create_task(self._sender_worker()) for _ in range(self._concurrency)]
-        print(f"[{time.monotonic():.4f}] RequestProcessor started {self._concurrency} sender workers.")
+        self._sender_workers = [
+            asyncio.create_task(self._sender_worker()) for _ in range(self._concurrency)
+        ]
+        print(
+            f"[{time.monotonic():.4f}] RequestProcessor started {self._concurrency} sender workers."
+        )
 
     async def stop(self):
         if not self._running:
@@ -149,7 +168,9 @@ class RequestProcessor:
         self._running = False
 
         await self._submission_queue.join()
-        print(f"[{time.monotonic():.4f}] Submission queue joined. All buffered items processed by sender workers.")
+        print(
+            f"[{time.monotonic():.4f}] Submission queue joined. All buffered items processed by sender workers."
+        )
 
         # Wait for sender workers to finish their current batch and exit their loops
         for worker in self._sender_workers:
@@ -163,25 +184,40 @@ class RequestProcessor:
 
         print(f"[{time.monotonic():.4f}] All sender workers stopped.")
 
-        print(f"[{time.monotonic():.4f}] Waiting for {len(self._pending_requests)} pending results...")
-        wait_tasks = [asyncio.create_task(req_info["future"])
-                      for req_id, req_info in list(self._pending_requests.items())
-                      if not req_info["future"].done()]
+        print(
+            f"[{time.monotonic():.4f}] Waiting for {len(self._pending_requests)} pending results..."
+        )
+        wait_tasks = [
+            asyncio.create_task(req_info["future"])
+            for req_id, req_info in list(self._pending_requests.items())
+            if not req_info["future"].done()
+        ]
 
         if wait_tasks:
-             stop_results_timeout = self._batch_timeout_seconds * 5
-             print(f"[{time.monotonic():.4f}] Waiting for remaining results with timeout {stop_results_timeout:.2f}s...")
-             try:
-                await asyncio.wait_for(asyncio.gather(*wait_tasks, return_exceptions=True), timeout=stop_results_timeout)
-                print(f"[{time.monotonic():.4f}] All pending results awaited or timed out during stop.")
-             except asyncio.TimeoutError:
-                print(f"[{time.monotonic():.4f}] Warning: Timeout waiting for all pending results during stop.")
+            stop_results_timeout = self._batch_timeout_seconds * 5
+            print(
+                f"[{time.monotonic():.4f}] Waiting for remaining results with timeout {stop_results_timeout:.2f}s..."
+            )
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*wait_tasks, return_exceptions=True),
+                    timeout=stop_results_timeout,
+                )
+                print(
+                    f"[{time.monotonic():.4f}] All pending results awaited or timed out during stop."
+                )
+            except asyncio.TimeoutError:
+                print(
+                    f"[{time.monotonic():.4f}] Warning: Timeout waiting for all pending results during stop."
+                )
 
         else:
-             print(f"[{time.monotonic():.4f}] No pending results to await.")
+            print(f"[{time.monotonic():.4f}] No pending results to await.")
 
         if self._pending_requests:
-            print(f"[{time.monotonic():.4f}] Warning: Stopping with {len(self._pending_requests)} requests still pending (futures not completed/timed out)!")
+            print(
+                f"[{time.monotonic():.4f}] Warning: Stopping with {len(self._pending_requests)} requests still pending (futures not completed/timed out)!"
+            )
 
         print(f"[{time.monotonic():.4f}] RequestProcessor stopped.")
 
@@ -196,39 +232,43 @@ class RequestProcessor:
 
         try:
             while self._running or not self._submission_queue.empty():
-                 batch_item_ids = []
+                batch_item_ids = []
 
-                 try:
-                     first_item_id = await asyncio.wait_for(self._submission_queue.get(), timeout=batch_gathering_timeout)
-                     self._submission_queue.task_done()
-                     batch_item_ids.append(first_item_id)
+                try:
+                    first_item_id = await asyncio.wait_for(
+                        self._submission_queue.get(), timeout=batch_gathering_timeout
+                    )
+                    self._submission_queue.task_done()
+                    batch_item_ids.append(first_item_id)
 
-                     while len(batch_item_ids) < self._batch_size:
-                         try:
-                             next_item_id = self._submission_queue.get_nowait()
-                             self._submission_queue.task_done()
-                             batch_item_ids.append(next_item_id)
-                         except asyncio.QueueEmpty:
-                             break
+                    while len(batch_item_ids) < self._batch_size:
+                        try:
+                            next_item_id = self._submission_queue.get_nowait()
+                            self._submission_queue.task_done()
+                            batch_item_ids.append(next_item_id)
+                        except asyncio.QueueEmpty:
+                            break
 
-                 except asyncio.TimeoutError:
-                      if not batch_item_ids:
-                          continue
-                      print(f"[{time.monotonic():.4f}] Worker: Timeout, but gathered {len(batch_item_ids)} items. Proceeding to send.")
-                      pass
+                except asyncio.TimeoutError:
+                    if not batch_item_ids:
+                        continue
+                    print(
+                        f"[{time.monotonic():.4f}] Worker: Timeout, but gathered {len(batch_item_ids)} items. Proceeding to send."
+                    )
+                    pass
 
-                 except Exception as e:
-                     print(f"[{time.monotonic():.4f}] Worker encountered error getting items: {e}")
-                     await asyncio.sleep(1.0)
-                     continue
+                except Exception as e:
+                    print(f"[{time.monotonic():.4f}] Worker encountered error getting items: {e}")
+                    await asyncio.sleep(1.0)
+                    continue
 
-                 if batch_item_ids:
-                     # Acquire semaphore permit before starting the potentially long-running batch submission
-                     async with self._semaphore:
-                         # Perform the actual batch sending using the injected function
-                         await self._perform_send_batch(batch_item_ids)
-                 else:
-                     pass
+                if batch_item_ids:
+                    # Acquire semaphore permit before starting the potentially long-running batch submission
+                    async with self._semaphore:
+                        # Perform the actual batch sending using the injected function
+                        await self._perform_send_batch(batch_item_ids)
+                else:
+                    pass
 
         except asyncio.CancelledError:
             print(f"[{time.monotonic():.4f}] Sender worker received cancellation signal.")
@@ -237,28 +277,31 @@ class RequestProcessor:
 
         print(f"[{time.monotonic():.4f}] Sender worker finished.")
 
-
     async def _perform_send_batch(self, batch_item_ids: List[str]):
         """
         Internal method to execute the batch submission using the injected function and process results.
         Assumes this method is called within the context of an acquired semaphore permit.
         Runs within the async thread's event loop.
         """
-        batch_info = [] # [{"request_id": id, "payload": payload}]
-        payloads_for_server = [] # List of just payloads to pass to the injected function
+        batch_info = []  # [{"request_id": id, "payload": payload}]
+        payloads_for_server = []  # List of just payloads to pass to the injected function
 
         # Ensure the original requests are still pending before forming the batch data
-        valid_item_ids_for_batch = [req_id for req_id in batch_item_ids if req_id in self._pending_requests]
+        valid_item_ids_for_batch = [
+            req_id for req_id in batch_item_ids if req_id in self._pending_requests
+        ]
 
         if not valid_item_ids_for_batch:
-             # print(f"[{time.monotonic():.4f}] Batch contains no valid pending items after worker picked them up.")
-             return # Nothing valid to send
+            # print(f"[{time.monotonic():.4f}] Batch contains no valid pending items after worker picked them up.")
+            return  # Nothing valid to send
 
         # Build the payload list for the injected function using only valid IDs
         for req_id in valid_item_ids_for_batch:
-             req_info = self._pending_requests[req_id] # Should exist based on valid_item_ids_for_batch
-             batch_info.append({"request_id": req_id, "payload": req_info["payload"]})
-             payloads_for_server.append(req_info["payload"])
+            req_info = self._pending_requests[
+                req_id
+            ]  # Should exist based on valid_item_ids_for_batch
+            batch_info.append({"request_id": req_id, "payload": req_info["payload"]})
+            payloads_for_server.append(req_info["payload"])
 
         # --- CALL THE INJECTED BATCH SUBMISSION FUNCTION ---
         # print(f"[{time.monotonic():.4f}] Submitting batch of {len(payloads_for_server)} items using injected function...")
@@ -276,38 +319,45 @@ class RequestProcessor:
             self._stats["num_successful_batches"] += 1
             self._stats["total_items_processed_in_batches"] += len(payloads_for_server)
 
-
             # Process the results returned by the injected function
             # The order of results_list is assumed to match the order of payloads_for_server
             if len(results_list) != len(batch_info):
-                 print(f"[{time.monotonic():.4f}] Warning: Injected function returned {len(results_list)} results, but batch had {len(batch_info)} items. Cannot reliably match results.")
-                 match_count = min(len(results_list), len(batch_info))
+                print(
+                    f"[{time.monotonic():.4f}] Warning: Injected function returned {len(results_list)} results, but batch had {len(batch_info)} items. Cannot reliably match results."
+                )
+                match_count = min(len(results_list), len(batch_info))
             else:
-                 match_count = len(batch_info)
+                match_count = len(batch_info)
 
             for i in range(match_count):
-                 req_id = batch_info[i]["request_id"] # Get the original ID
-                 result = results_list[i]          # Get the corresponding result
+                req_id = batch_info[i]["request_id"]  # Get the original ID
+                result = results_list[i]  # Get the corresponding result
 
-                 if req_id in self._pending_requests:
-                      req_info = self._pending_requests[req_id]
-                      future = req_info["future"]
-                      if not future.done():
-                           future.set_result(result)
-                           del self._pending_requests[req_id]
-                      else:
-                           if req_id in self._pending_requests:
-                                del self._pending_requests[req_id]
-                 else:
-                     print(f"[{time.monotonic():.4f}] Warning: Received result for unknown or already completed request ID {req_id[:6]}... Result: {result}")
+                if req_id in self._pending_requests:
+                    req_info = self._pending_requests[req_id]
+                    future = req_info["future"]
+                    if not future.done():
+                        future.set_result(result)
+                        del self._pending_requests[req_id]
+                    else:
+                        if req_id in self._pending_requests:
+                            del self._pending_requests[req_id]
+                else:
+                    print(
+                        f"[{time.monotonic():.4f}] Warning: Received result for unknown or already completed request ID {req_id[:6]}... Result: {result}"
+                    )
 
         except Exception as e:
             submission_duration = time.monotonic() - start_time
-            self._stats["total_batch_submission_duration_seconds"] += submission_duration # Still record time even on failure
+            self._stats[
+                "total_batch_submission_duration_seconds"
+            ] += submission_duration  # Still record time even on failure
             self._stats["num_failed_batches"] += 1
             # print error stack trace for debugging
             traceback.print_exc()
-            print(f"[{time.monotonic():.4f}] Error calling or processing results from injected function for batch: {e}")
+            print(
+                f"[{time.monotonic():.4f}] Error calling or processing results from injected function for batch: {e}"
+            )
             # Handle failure of the injected function.
             # Items remain in _pending_requests, rely on timeout/stop cleanup.
             # To avoid silently failing, throw an exception directly to the caller
@@ -323,20 +373,29 @@ class RequestProcessor:
         """Returns the collected performance statistics."""
         stats_copy = self._stats.copy()
         if stats_copy["num_successful_batches"] > 0:
-            stats_copy["avg_successful_batch_submission_duration_seconds"] = \
-                self._stats["total_batch_submission_duration_seconds"] / stats_copy["num_successful_batches"] \
-                if self._stats["num_successful_batches"] > 0 else 0 # Avoid division by zero if only failures
+            stats_copy["avg_successful_batch_submission_duration_seconds"] = (
+                self._stats["total_batch_submission_duration_seconds"]
+                / stats_copy["num_successful_batches"]
+                if self._stats["num_successful_batches"] > 0
+                else 0
+            )  # Avoid division by zero if only failures
         else:
             stats_copy["avg_successful_batch_submission_duration_seconds"] = 0
 
-        if stats_copy["num_batches_submitted"] > 0: # Calculate overall average if any batch was submitted
-            stats_copy["avg_overall_batch_submission_duration_seconds"] = \
-                self._stats["total_batch_submission_duration_seconds"] / stats_copy["num_batches_submitted"]
+        if (
+            stats_copy["num_batches_submitted"] > 0
+        ):  # Calculate overall average if any batch was submitted
+            stats_copy["avg_overall_batch_submission_duration_seconds"] = (
+                self._stats["total_batch_submission_duration_seconds"]
+                / stats_copy["num_batches_submitted"]
+            )
         else:
             stats_copy["avg_overall_batch_submission_duration_seconds"] = 0
 
         if self._stats["actual_batch_sizes"]:
-            stats_copy["avg_actual_batch_size"] = sum(self._stats["actual_batch_sizes"]) / len(self._stats["actual_batch_sizes"])
+            stats_copy["avg_actual_batch_size"] = sum(self._stats["actual_batch_sizes"]) / len(
+                self._stats["actual_batch_sizes"]
+            )
         else:
             stats_copy["avg_actual_batch_size"] = 0
         return stats_copy

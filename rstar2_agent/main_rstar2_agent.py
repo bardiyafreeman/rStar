@@ -60,7 +60,9 @@ def run_ppo(config) -> None:
     ):
         from verl.utils.import_utils import is_nvtx_available
 
-        assert is_nvtx_available(), "nvtx is not available in CUDA platform. Please 'pip3 install nvtx'"
+        assert (
+            is_nvtx_available()
+        ), "nvtx is not available in CUDA platform. Please 'pip3 install nvtx'"
         nsight_options = OmegaConf.to_container(
             config.global_profiler.global_tool_config.nsys.controller_nsight_options
         )
@@ -107,7 +109,10 @@ class TaskRunner:
             ray_worker_group_cls = RayWorkerGroup
 
         elif config.actor_rollout_ref.actor.strategy == "megatron":
-            from verl.workers.megatron_workers import ActorRolloutRefWorker, AsyncActorRolloutRefWorker
+            from verl.workers.megatron_workers import (
+                ActorRolloutRefWorker,
+                AsyncActorRolloutRefWorker,
+            )
 
             actor_rollout_cls = (
                 AsyncActorRolloutRefWorker
@@ -160,7 +165,9 @@ class TaskRunner:
         self.mapping[Role.Critic] = global_pool_id
         from verl.trainer.ppo.ray_trainer import ResourcePoolManager
 
-        resource_pool_manager = ResourcePoolManager(resource_pool_spec=resource_pool_spec, mapping=self.mapping)
+        resource_pool_manager = ResourcePoolManager(
+            resource_pool_spec=resource_pool_spec, mapping=self.mapping
+        )
         return resource_pool_manager
 
     def add_reward_model_worker(self, config):
@@ -209,7 +216,8 @@ class TaskRunner:
         # Download the checkpoint from HDFS to the local machine.
         # `use_shm` determines whether to use shared memory, which could lead to faster model loading if turned on
         local_path = copy_to_local(
-            config.actor_rollout_ref.model.path, use_shm=config.actor_rollout_ref.model.get("use_shm", False)
+            config.actor_rollout_ref.model.path,
+            use_shm=config.actor_rollout_ref.model.get("use_shm", False),
         )
 
         # Instantiate the tokenizer and processor.
@@ -244,7 +252,12 @@ class TaskRunner:
         tool_config_path = config.actor_rollout_ref.rollout.multi_turn.tool_config_path
         tool_list = []
         if tool_config_path is not None:
-            from verl.tools.utils.tool_registry import ToolType, get_tool_class, OpenAIFunctionToolSchema
+            from verl.tools.utils.tool_registry import (
+                ToolType,
+                get_tool_class,
+                OpenAIFunctionToolSchema,
+            )
+
             tools_config = OmegaConf.load(tool_config_path)
             for tool_config in tools_config.tools:
                 tool_type = ToolType(tool_config.config.type)
@@ -253,7 +266,9 @@ class TaskRunner:
                     tool_schema = None
                 else:
                     tool_schema_dict = OmegaConf.to_container(tool_config.tool_schema, resolve=True)
-                    tool_schema = OpenAIFunctionToolSchema.model_validate(tool_schema_dict).model_dump(exclude_unset=True, exclude_none=True)
+                    tool_schema = OpenAIFunctionToolSchema.model_validate(
+                        tool_schema_dict
+                    ).model_dump(exclude_unset=True, exclude_none=True)
                 tool_list.append(tool_schema)
         #############################################################################
 
@@ -270,11 +285,19 @@ class TaskRunner:
         from verl.utils.dataset.rl_dataset import collate_fn
 
         # Create training and validation datasets.
-        train_dataset = create_rl_dataset(config.data.train_files, config.data, tokenizer, processor, is_train=True)
-        val_dataset = create_rl_dataset(config.data.val_files, config.data, tokenizer, processor, is_train=False)
+        train_dataset = create_rl_dataset(
+            config.data.train_files, config.data, tokenizer, processor, is_train=True
+        )
+        val_dataset = create_rl_dataset(
+            config.data.val_files, config.data, tokenizer, processor, is_train=False
+        )
         ################################### rStar ###################################
-        train_dataset.dataframe = train_dataset.maybe_filter_out_long_prompts(train_dataset.dataframe, tools=tool_list)
-        val_dataset.dataframe = val_dataset.maybe_filter_out_long_prompts(val_dataset.dataframe, tools=tool_list)
+        train_dataset.dataframe = train_dataset.maybe_filter_out_long_prompts(
+            train_dataset.dataframe, tools=tool_list
+        )
+        val_dataset.dataframe = val_dataset.maybe_filter_out_long_prompts(
+            val_dataset.dataframe, tools=tool_list
+        )
         #############################################################################
         train_sampler = create_rl_sampler(config.data, train_dataset)
 

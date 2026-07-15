@@ -200,7 +200,9 @@ def math_equal(
             prediction = is_digit(prediction)[1]
             reference = is_digit(reference)[1]
             # number questions
-            gt_result = [reference / 100, reference, reference * 100] if include_percentage else [reference]
+            gt_result = (
+                [reference / 100, reference, reference * 100] if include_percentage else [reference]
+            )
             for item in gt_result:
                 try:
                     if isclose(item, prediction, rel_tol=tolerance):
@@ -222,7 +224,9 @@ def math_equal(
     prediction = format_intervals(prediction)
 
     pred_str, ref_str = prediction, reference
-    if (prediction.startswith("[") and prediction.endswith("]") and not reference.startswith("(")) or (
+    if (
+        prediction.startswith("[") and prediction.endswith("]") and not reference.startswith("(")
+    ) or (
         prediction.startswith("(") and prediction.endswith(")") and not reference.startswith("[")
     ):
         pred_str = pred_str.strip("[]()")
@@ -304,7 +308,9 @@ def math_equal(
                     .rstrip("\end{pmatrix}")
                 )  # noqa: B005
                 ref_matrix_items = ref_matrix_items.split("\\")
-                ref_matrix_items = [row.split("&") if "&" in row else row for row in ref_matrix_items]
+                ref_matrix_items = [
+                    row.split("&") if "&" in row else row for row in ref_matrix_items
+                ]
                 if len(pred_matrix) == len(ref_matrix_items) and all(
                     [
                         math_equal(pred, ref, include_percentage, tolerance)
@@ -389,7 +395,9 @@ from functools import wraps
 from typing import Callable, Any
 
 
-def _mp_target_wrapper(target_func: Callable, mp_queue: multiprocessing.Queue, args: tuple, kwargs: dict[str, Any]):
+def _mp_target_wrapper(
+    target_func: Callable, mp_queue: multiprocessing.Queue, args: tuple, kwargs: dict[str, Any]
+):
     """
     Internal wrapper function executed in the child process.
     Calls the original target function and puts the result or exception into the queue.
@@ -406,7 +414,12 @@ def _mp_target_wrapper(target_func: Callable, mp_queue: multiprocessing.Queue, a
             mp_queue.put((False, e))  # Indicate failure and put exception
         except (pickle.PicklingError, TypeError):
             # Fallback if the original exception cannot be pickled
-            mp_queue.put((False, RuntimeError(f"Original exception type {type(e).__name__} not pickleable: {e}")))
+            mp_queue.put(
+                (
+                    False,
+                    RuntimeError(f"Original exception type {type(e).__name__} not pickleable: {e}"),
+                )
+            )
 
 
 def timeout_limit(seconds: float, use_signals: bool = False):
@@ -443,7 +456,9 @@ def timeout_limit(seconds: float, use_signals: bool = False):
             def wrapper_signal(*args, **kwargs):
                 def handler(signum, frame):
                     # Update function name in error message if needed (optional but good practice)
-                    raise TimeoutError(f"Function {func.__name__} timed out after {seconds} seconds (signal)!")
+                    raise TimeoutError(
+                        f"Function {func.__name__} timed out after {seconds} seconds (signal)!"
+                    )
 
                 old_handler = signal.getsignal(signal.SIGALRM)
                 signal.signal(signal.SIGALRM, handler)
@@ -464,7 +479,9 @@ def timeout_limit(seconds: float, use_signals: bool = False):
             @wraps(func)
             def wrapper_mp(*args, **kwargs):
                 q = multiprocessing.Queue(maxsize=1)
-                process = multiprocessing.Process(target=_mp_target_wrapper, args=(func, q, args, kwargs))
+                process = multiprocessing.Process(
+                    target=_mp_target_wrapper, args=(func, q, args, kwargs)
+                )
                 process.start()
                 process.join(timeout=seconds)
 
@@ -472,9 +489,13 @@ def timeout_limit(seconds: float, use_signals: bool = False):
                     process.terminate()
                     process.join(timeout=0.5)  # Give it a moment to terminate
                     if process.is_alive():
-                        print(f"Warning: Process {process.pid} did not terminate gracefully after timeout.")
+                        print(
+                            f"Warning: Process {process.pid} did not terminate gracefully after timeout."
+                        )
                     # Update function name in error message if needed (optional but good practice)
-                    raise TimeoutError(f"Function {func.__name__} timed out after {seconds} seconds (multiprocessing)!")
+                    raise TimeoutError(
+                        f"Function {func.__name__} timed out after {seconds} seconds (multiprocessing)!"
+                    )
 
                 try:
                     success, result_or_exc = q.get(timeout=0.1)  # Small timeout for queue read
